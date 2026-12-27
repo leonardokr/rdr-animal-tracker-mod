@@ -115,6 +115,16 @@ static void testI18nAndThemeLoaders() {
         assert(rgb.r >= 0.0f && rgb.r <= 1.0f && rgb.g >= 0.0f && rgb.g <= 1.0f && rgb.b >= 0.0f && rgb.b <= 1.0f);
     }
 
+    for (int t = 0; t <= 9; ++t) {
+        assert(en.get(AnimalCatalog::categoryI18nKey(t)).find(L"[MISSING:") == std::wstring::npos);
+        assert(pt.get(AnimalCatalog::categoryI18nKey(t)).find(L"[MISSING:") == std::wstring::npos);
+    }
+
+    assert(en.get("hud.area_spawns_title").find(L"[MISSING:") == std::wstring::npos);
+    assert(pt.get("hud.area_spawns_title").find(L"[MISSING:") == std::wstring::npos);
+    assert(en.get("menu.area_empty").find(L"[MISSING:") == std::wstring::npos);
+    assert(pt.get("menu.area_empty").find(L"[MISSING:") == std::wstring::npos);
+
     BlipRgb cyan = AnimalCatalog::parseHexRgb("#22E5FF");
     assert(cyan.b > 0.99f && cyan.g > 0.85f && cyan.r < 0.20f);
 

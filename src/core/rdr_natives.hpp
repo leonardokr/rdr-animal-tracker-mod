@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -53,9 +54,26 @@ public:
     bool isHooked() const { return m_hooked; }
 
     /**
+     * Rebuilds the actorEnum -> AnimalSpecies cache whenever RDR1 loads or resizes its
+     * runtime actor enum table (e.g. transitioning from title screen into gameplay or DLC).
+     * Returns true if the cache was rebuilt.
+     */
+    bool refreshEnumCacheIfNeeded();
+
+    /**
      * Enumerates all live animal actors currently in g_ActorTable[1..127] under SEH protection.
      */
     void enumerateLiveAnimals(std::vector<RawAnimalActor>& out) const;
+
+    /**
+     * Queries live gohPopZone volumes containing playerActor and marks every animal species
+     * present in their active PopSets. Returns the number of matching volumes.
+     */
+    int collectAreaSpawnableSpecies(
+        uint32_t playerActor,
+        std::array<bool, AnimalCatalog::kSpeciesCount>& outSpawnable) const;
+
+    bool isActorInVolume(uint32_t actor, uint32_t volumeHandle) const;
 
     uint32_t getPlayerActor(int32_t slot = 0) const;
     bool isActorValid(uint32_t actor) const;
@@ -80,10 +98,15 @@ private:
     bool m_hooked = false;
 
     uintptr_t m_smThreadsAddr = 0;
+    uintptr_t m_gohTableAddr = 0;
     uintptr_t m_actorTableAddr = 0;
     uintptr_t m_actorEnumTableAddr = 0;
     uintptr_t m_actorEnumCountAddr = 0;
+    uintptr_t m_popSetTableAddr = 0;
+    uintptr_t m_gohPopZoneVtable = 0;
 
+    uintptr_t m_cachedEnumTablePtr = 0;
+    size_t m_cachedAnimalEnumCount = 0;
     std::vector<AnimalSpecies> m_enumToSpecies;
 
     NativeHandler m_fnAddBlipForActor = nullptr;
@@ -97,6 +120,7 @@ private:
     NativeHandler m_fnGetPosition = nullptr;
     NativeHandler m_fnIsActorAlive = nullptr;
     NativeHandler m_fnIsActorValid = nullptr;
+    NativeHandler m_fnIsActorInVolume = nullptr;
     NativeHandler m_fnGetMount = nullptr;
     NativeHandler m_fnGetRider = nullptr;
     NativeHandler m_fnIsGamePaused = nullptr;

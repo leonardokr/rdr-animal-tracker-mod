@@ -45,6 +45,7 @@ struct ModConfig {
     bool enabled = true;
     bool showMapBlips = true;
     bool showNearbyHud = true;
+    bool showAreaSpawns = true;
     bool showDeadAnimals = false;
     bool wildHorsesOnly = true;
 
@@ -59,8 +60,6 @@ struct ModConfig {
     float maxDistance = 0.0f;
 
     int menuKey = VK_F7;
-    int hudKey = VK_F8;
-    int toggleBlipsKey = VK_F9;
 
     OverlayAnchor anchor = OverlayAnchor::TopLeft;
     float scale = 1.0f;
@@ -180,13 +179,14 @@ inline void writeDefaultIniIfMissing(const std::wstring& path) {
     if (!ofs.is_open()) return;
     ofs << "; RDR.AnimalTracker - Red Dead Redemption (PC) Wildlife Map Blips & Filter Overlay\r\n"
         << ";\r\n"
-        << "; Hotkeys use Windows Virtual-Key codes (hex or decimal):\r\n"
-        << ";   F7 = 0x76 (118), F8 = 0x77 (119), F9 = 0x78 (120)\r\n"
+        << "; Hotkey uses a Windows Virtual-Key code (hex or decimal):\r\n"
+        << ";   F7 = 0x76 (118)\r\n"
         << ";\r\n"
         << "[General]\r\n"
         << "Enabled=1\r\n"
         << "ShowMapBlips=1\r\n"
         << "ShowNearbyHud=1\r\n"
+        << "ShowAreaSpawns=1\r\n"
         << "ShowDeadAnimals=0\r\n"
         << "WildHorsesOnly=1\r\n"
         << "Language=en_US\r\n"
@@ -205,8 +205,6 @@ inline void writeDefaultIniIfMissing(const std::wstring& path) {
         << "\r\n"
         << "[Hotkeys]\r\n"
         << "MenuKey=0x76\r\n"
-        << "HudKey=0x77\r\n"
-        << "ToggleBlipsKey=0x78\r\n"
         << "\r\n"
         << "[Overlay]\r\n"
         << "Anchor=top-left\r\n"
@@ -237,6 +235,7 @@ inline ModConfig loadConfig(HMODULE hMod) {
     cfg.enabled = GetPrivateProfileIntW(L"General", L"Enabled", 1, path.c_str()) != 0;
     cfg.showMapBlips = GetPrivateProfileIntW(L"General", L"ShowMapBlips", 1, path.c_str()) != 0;
     cfg.showNearbyHud = GetPrivateProfileIntW(L"General", L"ShowNearbyHud", 1, path.c_str()) != 0;
+    cfg.showAreaSpawns = GetPrivateProfileIntW(L"General", L"ShowAreaSpawns", 1, path.c_str()) != 0;
     cfg.showDeadAnimals = GetPrivateProfileIntW(L"General", L"ShowDeadAnimals", 0, path.c_str()) != 0;
     cfg.wildHorsesOnly = GetPrivateProfileIntW(L"General", L"WildHorsesOnly", 1, path.c_str()) != 0;
 
@@ -272,10 +271,6 @@ inline ModConfig loadConfig(HMODULE hMod) {
 
     GetPrivateProfileStringW(L"Hotkeys", L"MenuKey", L"0x76", buf, 64, path.c_str());
     cfg.menuKey = parseVkCode(buf, VK_F7);
-    GetPrivateProfileStringW(L"Hotkeys", L"HudKey", L"0x77", buf, 64, path.c_str());
-    cfg.hudKey = parseVkCode(buf, VK_F8);
-    GetPrivateProfileStringW(L"Hotkeys", L"ToggleBlipsKey", L"0x78", buf, 64, path.c_str());
-    cfg.toggleBlipsKey = parseVkCode(buf, VK_F9);
 
     std::string anchorStr = toLowerTrim(readNarrow(L"Overlay", L"Anchor", L"top-left"));
     if (anchorStr == "top-right") cfg.anchor = OverlayAnchor::TopRight;
@@ -309,6 +304,7 @@ inline void saveFilterAndToggles(HMODULE hMod, const ModConfig& cfg, const std::
     std::wstring path = getIniPath(hMod);
     WritePrivateProfileStringW(L"General", L"ShowMapBlips", cfg.showMapBlips ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"ShowNearbyHud", cfg.showNearbyHud ? L"1" : L"0", path.c_str());
+    WritePrivateProfileStringW(L"General", L"ShowAreaSpawns", cfg.showAreaSpawns ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"ShowDeadAnimals", cfg.showDeadAnimals ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"WildHorsesOnly", cfg.wildHorsesOnly ? L"1" : L"0", path.c_str());
 

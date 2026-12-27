@@ -171,7 +171,8 @@ inline const char* categoryI18nKey(int tabIdx) {
         case 5: return "cat.horses";
         case 6: return "cat.farm";
         case 7: return "cat.mythical";
-        case 8: return "cat.options";
+        case 8: return "cat.area";
+        case 9: return "cat.options";
         default: return "cat.all";
     }
 }

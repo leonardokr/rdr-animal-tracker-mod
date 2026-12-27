@@ -129,6 +129,9 @@ void AnimalTracker::onGameThreadTick() {
     Vec3 playerPos{};
     if (player == 0 || !m_natives.isActorValid(player) || !m_natives.getPosition(player, playerPos)) {
         clearAllBlipsOnGameThread();
+        m_cachedAreaSpawnable.fill(false);
+        m_cachedAreaSpawnableCount = 0;
+        m_areaTickCounter = 0;
         std::lock_guard<std::mutex> lock(m_mutex);
         m_snapshot = TrackerSnapshot{};
         m_snapshot.blipsEnabled = blipsOn;
@@ -140,6 +143,20 @@ void AnimalTracker::onGameThreadTick() {
         m_snapshot.activeSpeciesCount = filterCopy.countEnabled();
         return;
     }
+
+    if (m_natives.refreshEnumCacheIfNeeded()) {
+        m_areaTickCounter = 0;
+    }
+
+    if ((m_areaTickCounter % 3u) == 0u) {
+        m_natives.collectAreaSpawnableSpecies(player, m_cachedAreaSpawnable);
+        int areaCnt = 0;
+        for (bool b : m_cachedAreaSpawnable) {
+            if (b) areaCnt++;
+        }
+        m_cachedAreaSpawnableCount = areaCnt;
+    }
+    m_areaTickCounter++;
 
     uint32_t playerMount = m_natives.getMount(player);
 
@@ -155,6 +172,8 @@ void AnimalTracker::onGameThreadTick() {
     snap.colorMode = colorMode;
     snap.customColorHex = customHex;
     snap.activeSpeciesCount = filterCopy.countEnabled();
+    snap.areaSpawnable = m_cachedAreaSpawnable;
+    snap.areaSpawnableCount = m_cachedAreaSpawnableCount;
 
     std::vector<NearbyAnimalEntry> matched;
     matched.reserve(rawActors.size());
@@ -366,6 +385,16 @@ void AnimalTracker::selectOnlySpecies(AnimalSpecies sp) {
 void AnimalTracker::setTabAll(int tabIdx, bool enable) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_filter.setTabAll(tabIdx, enable);
+}
+
+void AnimalTracker::setSpeciesListEnabled(const std::vector<AnimalSpecies>& list, bool enable) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (AnimalSpecies sp : list) {
+        int idx = static_cast<int>(sp);
+        if (idx >= 0 && idx < AnimalCatalog::kSpeciesCount) {
+            m_filter.enabled[static_cast<size_t>(idx)] = enable;
+        }
+    }
 }
 
 void AnimalTracker::applyWildPreset() {

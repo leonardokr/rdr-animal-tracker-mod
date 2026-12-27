@@ -37,6 +37,8 @@ struct TrackerSnapshot {
     int activeSpeciesCount = 0;
     int activeBlipCount = 0;
     std::array<int, AnimalCatalog::kSpeciesCount> nearbyCounts{};
+    std::array<bool, AnimalCatalog::kSpeciesCount> areaSpawnable{};
+    int areaSpawnableCount = 0;
     std::vector<NearbyAnimalEntry> nearbyFiltered;
 };
 
@@ -69,6 +71,7 @@ public:
     void toggleSpecies(AnimalSpecies sp);
     void selectOnlySpecies(AnimalSpecies sp);
     void setTabAll(int tabIdx, bool enable);
+    void setSpeciesListEnabled(const std::vector<AnimalSpecies>& list, bool enable);
     void applyWildPreset();
     void persistSettings();
 
@@ -109,4 +112,7 @@ private:
     TrackerSnapshot m_snapshot;
 
     std::unordered_map<uint32_t, ManagedBlip> m_managedBlips;
+    std::array<bool, AnimalCatalog::kSpeciesCount> m_cachedAreaSpawnable{};
+    int m_cachedAreaSpawnableCount = 0;
+    uint32_t m_areaTickCounter = 0;
 };

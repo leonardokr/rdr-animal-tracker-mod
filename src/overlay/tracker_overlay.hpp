@@ -13,8 +13,8 @@
 #include "tracker/animal_tracker.hpp"
 
 /**
- * Layered GDI+ overlay rendering both the compact nearby animal HUD (F8) and
- * the interactive keyboard-driven animal filter selector menu (F7).
+ * Layered GDI+ overlay rendering both the compact nearby/area-spawn HUD and
+ * the interactive keyboard-driven animal filter & options menu (F7).
  */
 class TrackerOverlay {
 public:
@@ -28,7 +28,7 @@ public:
     void shutdown();
 
     /**
-     * Polls hotkeys (F7/F8/F9 and menu navigation keys) and updates the layered window.
+     * Polls the F7 menu hotkey and menu navigation keys and updates the layered window.
      */
     void tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd);
 

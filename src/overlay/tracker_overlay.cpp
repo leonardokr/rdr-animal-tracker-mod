@@ -15,9 +15,10 @@ using DrawPrimitives::hashMix;
 using DrawPrimitives::toGdiColor;
 
 constexpr int kMenuVisibleRows = 12;
-constexpr int kMenuTabCount = 9;
-constexpr int kOptionsTabIndex = 8;
-constexpr int kOptionsRowCount = 8;
+constexpr int kMenuTabCount = 10;
+constexpr int kAreaTabIndex = 8;
+constexpr int kOptionsTabIndex = 9;
+constexpr int kOptionsRowCount = 9;
 constexpr int kSpeciesActionHeaderRows = 2;
 
 LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -56,6 +57,26 @@ std::wstring formatColorName(const std::string& hex, const I18n& i18n) {
     }
     std::wstring whex(hex.begin(), hex.end());
     return i18n.get("color.custom") + L" (" + whex + L")";
+}
+
+std::vector<AnimalSpecies> buildAreaSpeciesList(const TrackerSnapshot& snap) {
+    std::vector<AnimalSpecies> list;
+    for (int i = 0; i < AnimalCatalog::kSpeciesCount; ++i) {
+        if (snap.areaSpawnable[static_cast<size_t>(i)]) {
+            list.push_back(AnimalCatalog::allSpecies()[static_cast<size_t>(i)].species);
+        }
+    }
+    return list;
+}
+
+std::wstring buildAreaSpawnsCsv(const TrackerSnapshot& snap, const I18n& i18n) {
+    std::wstring out;
+    for (int i = 0; i < AnimalCatalog::kSpeciesCount; ++i) {
+        if (!snap.areaSpawnable[static_cast<size_t>(i)]) continue;
+        if (!out.empty()) out += L", ";
+        out += i18n.get(AnimalCatalog::allSpecies()[static_cast<size_t>(i)].i18nKey);
+    }
+    return out;
 }
 
 }
@@ -163,15 +184,25 @@ void TrackerOverlay::handleMenuInput(AnimalTracker& tracker, ModConfig& cfg, boo
     }
 
     bool isOptionsTab = (m_selectedTab == kOptionsTabIndex);
+    bool isAreaTab = (m_selectedTab == kAreaTabIndex);
     auto filter = tracker.getFilterCopy();
     std::vector<AnimalSpecies> list;
     int totalRows = kOptionsRowCount;
     if (!isOptionsTab) {
-        list = filter.speciesForTab(m_selectedTab);
-        totalRows = kSpeciesActionHeaderRows + static_cast<int>(list.size());
+        if (isAreaTab) {
+            TrackerSnapshot areaSnap = tracker.getSnapshot();
+            list = buildAreaSpeciesList(areaSnap);
+            totalRows = list.empty() ? 0 : (kSpeciesActionHeaderRows + static_cast<int>(list.size()));
+        } else {
+            list = filter.speciesForTab(m_selectedTab);
+            totalRows = kSpeciesActionHeaderRows + static_cast<int>(list.size());
+        }
     }
 
     if (m_selectedRow >= totalRows) m_selectedRow = std::max(0, totalRows - 1);
+    if (m_scrollOffset > std::max(0, totalRows - kMenuVisibleRows)) {
+        m_scrollOffset = std::max(0, totalRows - kMenuVisibleRows);
+    }
 
     if (totalRows > 0) {
         if (isKeyRepeatable(VK_UP)) {
@@ -207,26 +238,29 @@ void TrackerOverlay::handleMenuInput(AnimalTracker& tracker, ModConfig& cfg, boo
                         cfg.showNearbyHud = !cfg.showNearbyHud;
                         break;
                     case 2:
+                        cfg.showAreaSpawns = !cfg.showAreaSpawns;
+                        break;
+                    case 3:
                         tracker.toggleDeadAnimals();
                         cfg.showDeadAnimals = tracker.getShowDeadAnimals();
                         break;
-                    case 3:
+                    case 4:
                         tracker.toggleWildHorsesOnly();
                         cfg.wildHorsesOnly = tracker.getWildHorsesOnly();
                         break;
-                    case 4:
+                    case 5:
                         tracker.cycleBlipStyle();
                         cfg.blipStyle = tracker.getBlipStyle();
                         break;
-                    case 5:
+                    case 6:
                         tracker.toggleColorMode();
                         cfg.colorMode = tracker.getColorMode();
                         break;
-                    case 6:
+                    case 7:
                         tracker.cycleCustomColorPreset();
                         cfg.customColorHex = tracker.getCustomColorHex();
                         break;
-                    case 7:
+                    case 8:
                         tracker.applyWildPreset();
                         break;
                     default:
@@ -238,9 +272,17 @@ void TrackerOverlay::handleMenuInput(AnimalTracker& tracker, ModConfig& cfg, boo
         } else {
             if (activate) {
                 if (m_selectedRow == 0) {
-                    tracker.setTabAll(m_selectedTab, true);
+                    if (isAreaTab) {
+                        tracker.setSpeciesListEnabled(list, true);
+                    } else {
+                        tracker.setTabAll(m_selectedTab, true);
+                    }
                 } else if (m_selectedRow == 1) {
-                    tracker.setTabAll(m_selectedTab, false);
+                    if (isAreaTab) {
+                        tracker.setSpeciesListEnabled(list, false);
+                    } else {
+                        tracker.setTabAll(m_selectedTab, false);
+                    }
                 } else {
                     int spIdx = m_selectedRow - kSpeciesActionHeaderRows;
                     if (spIdx >= 0 && spIdx < static_cast<int>(list.size())) {
@@ -277,19 +319,6 @@ void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd)
         dirty = true;
     }
 
-    if (isKeyPressedEdge(cfg.hudKey)) {
-        cfg.showNearbyHud = !cfg.showNearbyHud;
-        tracker.persistSettings();
-        dirty = true;
-    }
-
-    if (isKeyPressedEdge(cfg.toggleBlipsKey)) {
-        tracker.toggleMapBlips();
-        cfg.showMapBlips = tracker.getShowMapBlips();
-        tracker.persistSettings();
-        dirty = true;
-    }
-
     if (m_menuOpen) {
         handleMenuInput(tracker, cfg, dirty);
     }
@@ -305,14 +334,17 @@ void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd)
         hashMix(h, static_cast<uint64_t>(m_scrollOffset));
         hashMix(h, snap.blipsEnabled ? 1 : 0);
         hashMix(h, cfg.showNearbyHud ? 1 : 0);
+        hashMix(h, cfg.showAreaSpawns ? 1 : 0);
         hashMix(h, snap.showDeadAnimals ? 1 : 0);
         hashMix(h, snap.wildHorsesOnly ? 1 : 0);
         hashMix(h, static_cast<uint64_t>(snap.blipStyle));
         hashMix(h, static_cast<uint64_t>(snap.colorMode));
         for (char c : snap.customColorHex) hashMix(h, static_cast<uint64_t>(c));
         hashMix(h, static_cast<uint64_t>(snap.nearbyFiltered.size()));
+        hashMix(h, static_cast<uint64_t>(snap.areaSpawnableCount));
         for (int i = 0; i < AnimalCatalog::kSpeciesCount; ++i) {
-            hashMix(h, (filter.enabled[static_cast<size_t>(i)] ? 1000ULL : 0ULL) +
+            hashMix(h, (filter.enabled[static_cast<size_t>(i)] ? 10000ULL : 0ULL) +
+                       (snap.areaSpawnable[static_cast<size_t>(i)] ? 1000ULL : 0ULL) +
                        static_cast<uint64_t>(snap.nearbyCounts[static_cast<size_t>(i)]));
         }
         if (dirty || !m_visible || h != m_lastRenderHash) {
@@ -322,18 +354,25 @@ void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd)
         return;
     }
 
-    if (!snap.inWorld || !cfg.showNearbyHud || (snap.nearbyFiltered.empty() && snap.blipsEnabled)) {
+    if (!snap.inWorld || !cfg.showNearbyHud) {
         hideOverlay();
         return;
     }
 
     uint64_t h = 0xBB88776655443322ULL;
     hashMix(h, snap.blipsEnabled ? 1 : 0);
+    hashMix(h, cfg.showAreaSpawns ? 1 : 0);
     hashMix(h, snap.showDeadAnimals ? 1 : 0);
     hashMix(h, static_cast<uint64_t>(snap.colorMode));
     for (char c : snap.customColorHex) hashMix(h, static_cast<uint64_t>(c));
     hashMix(h, static_cast<uint64_t>(snap.activeSpeciesCount));
     hashMix(h, static_cast<uint64_t>(snap.nearbyFiltered.size()));
+    hashMix(h, static_cast<uint64_t>(snap.areaSpawnableCount));
+    for (int i = 0; i < AnimalCatalog::kSpeciesCount; ++i) {
+        if (snap.areaSpawnable[static_cast<size_t>(i)]) {
+            hashMix(h, static_cast<uint64_t>(i + 1));
+        }
+    }
     int shown = std::min(static_cast<int>(snap.nearbyFiltered.size()), cfg.maxHudRows);
     for (int i = 0; i < shown; ++i) {
         const auto& e = snap.nearbyFiltered[static_cast<size_t>(i)];
@@ -413,9 +452,36 @@ void TrackerOverlay::renderHud(const TrackerSnapshot& snap, const ModConfig& cfg
     int showRows = std::min(totalNear, cfg.maxHudRows);
     int contentRows = std::max(1, showRows);
 
-    float panelW = 310.0f * s;
+    float panelW = 320.0f * s;
+    float boxW = panelW - pad * 2.0f;
+
+    FontFamily uiFam(L"Segoe UI");
+    Font rowFont(&uiFam, 11.5f * s, FontStyleBold, UnitPixel);
+    Font subFont(&uiFam, 10.5f * s, FontStyleRegular, UnitPixel);
+    Font areaHdrFont(&uiFam, 10.0f * s, FontStyleBold, UnitPixel);
+
+    bool showAreaBox = cfg.showAreaSpawns && snap.areaSpawnableCount > 0;
+    std::wstring areaCsv;
+    float areaSectionH = 0.0f;
+    float areaHeaderH = 18.0f * s;
+    float areaBodyH = 0.0f;
+    if (showAreaBox) {
+        areaCsv = buildAreaSpawnsCsv(snap, m_i18n);
+        Bitmap measBmp(1, 1, PixelFormat32bppPARGB);
+        Graphics mg(&measBmp);
+        StringFormat sfWrap;
+        sfWrap.SetAlignment(StringAlignmentNear);
+        sfWrap.SetLineAlignment(StringAlignmentNear);
+        RectF layoutRc(0.0f, 0.0f, boxW - 14.0f * s, 260.0f * s);
+        RectF boundRc;
+        mg.MeasureString(areaCsv.c_str(), -1, &subFont, layoutRc, &sfWrap, &boundRc);
+        areaBodyH = std::max(16.0f * s, boundRc.Height + 6.0f * s);
+        areaSectionH = pad * 0.6f + areaHeaderH + areaBodyH + 4.0f * s;
+    }
+
     float panelH = headerH + pad * 0.7f
                  + contentRows * rowH + (contentRows - 1) * rowGap
+                 + areaSectionH
                  + pad * 0.6f + footerH + pad * 0.5f;
 
     int bmpW = std::max(1, static_cast<int>(std::ceil(panelW)));
@@ -427,10 +493,6 @@ void TrackerOverlay::renderHud(const TrackerSnapshot& snap, const ModConfig& cfg
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
 
     drawPanelFrame(g, panelW, panelH, headerH, pad, s, pal, m_i18n.get("hud.title"), m_i18n.get("hud.hotkeys"));
-
-    FontFamily uiFam(L"Segoe UI");
-    Font rowFont(&uiFam, 11.5f * s, FontStyleBold, UnitPixel);
-    Font subFont(&uiFam, 10.5f * s, FontStyleRegular, UnitPixel);
 
     SolidBrush primaryBr(toGdiColor(pal.textPrimary));
     SolidBrush secondaryBr(toGdiColor(pal.textSecondary));
@@ -449,14 +511,13 @@ void TrackerOverlay::renderHud(const TrackerSnapshot& snap, const ModConfig& cfg
     sfRight.SetFormatFlags(StringFormatFlagsNoWrap);
 
     float curY = headerH + pad * 0.7f;
-    float boxW = panelW - pad * 2.0f;
 
     if (showRows == 0) {
         SolidBrush rBr(toGdiColor(pal.rowBg));
         g.FillRectangle(&rBr, pad, curY, boxW, rowH);
-        std::wstring msg = m_i18n.get("hud.blips_off");
+        std::wstring msg = snap.blipsEnabled ? m_i18n.get("hud.no_nearby") : m_i18n.get("hud.blips_off");
         RectF tr(pad + 8.0f * s, curY, boxW - 16.0f * s, rowH);
-        g.DrawString(msg.c_str(), -1, &rowFont, tr, &sfLeft, &accentBr);
+        g.DrawString(msg.c_str(), -1, snap.blipsEnabled ? &subFont : &rowFont, tr, &sfLeft, snap.blipsEnabled ? &mutedBr : &accentBr);
         curY += rowH;
     } else {
         for (int i = 0; i < showRows; ++i) {
@@ -482,6 +543,28 @@ void TrackerOverlay::renderHud(const TrackerSnapshot& snap, const ModConfig& cfg
 
             curY += rowH + (i + 1 < showRows ? rowGap : 0.0f);
         }
+    }
+
+    if (showAreaBox) {
+        curY += pad * 0.6f;
+        float boxH = areaHeaderH + areaBodyH + 4.0f * s;
+        SolidBrush aBr(toGdiColor(pal.rowBg));
+        g.FillRectangle(&aBr, pad, curY, boxW, boxH);
+        Pen aPen(toGdiColor(pal.rowBorder), 1.0f);
+        g.DrawRectangle(&aPen, pad, curY, boxW, boxH);
+
+        std::wstring areaTitle = m_i18n.get("hud.area_spawns_title")
+                               + L" (" + std::to_wstring(snap.areaSpawnableCount) + L")";
+        RectF ahRc(pad + 7.0f * s, curY + 2.0f * s, boxW - 14.0f * s, areaHeaderH);
+        g.DrawString(areaTitle.c_str(), -1, &areaHdrFont, ahRc, &sfLeft, &accentBr);
+
+        StringFormat sfWrap;
+        sfWrap.SetAlignment(StringAlignmentNear);
+        sfWrap.SetLineAlignment(StringAlignmentNear);
+        RectF abRc(pad + 7.0f * s, curY + areaHeaderH + 2.0f * s, boxW - 14.0f * s, areaBodyH);
+        g.DrawString(areaCsv.c_str(), -1, &subFont, abRc, &sfWrap, &secondaryBr);
+
+        curY += boxH;
     }
 
     curY += pad * 0.6f;
@@ -534,15 +617,21 @@ void TrackerOverlay::renderMenu(
     const float footerH = 38.0f * s;
 
     bool isOptionsTab = (m_selectedTab == kOptionsTabIndex);
+    bool isAreaTab = (m_selectedTab == kAreaTabIndex);
     std::vector<AnimalSpecies> list;
     int totalRows = kOptionsRowCount;
     if (!isOptionsTab) {
-        list = filter.speciesForTab(m_selectedTab);
-        totalRows = kSpeciesActionHeaderRows + static_cast<int>(list.size());
+        if (isAreaTab) {
+            list = buildAreaSpeciesList(snap);
+            totalRows = list.empty() ? 0 : (kSpeciesActionHeaderRows + static_cast<int>(list.size()));
+        } else {
+            list = filter.speciesForTab(m_selectedTab);
+            totalRows = kSpeciesActionHeaderRows + static_cast<int>(list.size());
+        }
     }
     int visibleRows = std::min(kMenuVisibleRows, std::max(1, totalRows));
 
-    float panelW = 590.0f * s;
+    float panelW = 640.0f * s;
     float listAreaH = kMenuVisibleRows * rowH + (kMenuVisibleRows - 1) * rowGap;
     float panelH = headerH + pad * 0.6f
                  + tabH + pad * 0.6f
@@ -614,9 +703,11 @@ void TrackerOverlay::renderMenu(
         struct OptionRow {
             std::wstring label;
             std::wstring value;
+            bool isCheckbox;
+            bool checked;
             bool hasSwatch;
             BlipRgb swatch;
-            bool isOn;
+            bool isHighlighted;
         };
 
         std::wstring onStr = m_i18n.get("opt.on");
@@ -624,14 +715,15 @@ void TrackerOverlay::renderMenu(
         BlipRgb curSingleRgb = AnimalCatalog::parseHexRgb(snap.customColorHex);
 
         OptionRow rows[kOptionsRowCount] = {
-            { m_i18n.get("opt.map_blips"),      snap.blipsEnabled ? onStr : offStr,     false, {},           snap.blipsEnabled },
-            { m_i18n.get("opt.nearby_hud"),     cfg.showNearbyHud ? onStr : offStr,     false, {},           cfg.showNearbyHud },
-            { m_i18n.get("opt.show_dead"),      snap.showDeadAnimals ? onStr : offStr,  false, {},           snap.showDeadAnimals },
-            { m_i18n.get("opt.wild_horses"),    snap.wildHorsesOnly ? onStr : offStr,   false, {},           snap.wildHorsesOnly },
-            { m_i18n.get("opt.blip_icon"),      m_i18n.get(blipStyleI18nKey(snap.blipStyle)), false, {},     true },
-            { m_i18n.get("opt.color_mode"),     m_i18n.get(snap.colorMode == AnimalColorMode::Single ? "opt.color_single" : "opt.color_category"), false, {}, true },
-            { m_i18n.get("opt.single_color"),   formatColorName(snap.customColorHex, m_i18n), true, curSingleRgb, snap.colorMode == AnimalColorMode::Single },
-            { m_i18n.get("opt.reset_wild"),     m_i18n.get("opt.apply_action"),         false, {},           true }
+            { m_i18n.get("opt.map_blips"),    snap.blipsEnabled ? onStr : offStr,    true,  snap.blipsEnabled,    false, {},           snap.blipsEnabled },
+            { m_i18n.get("opt.nearby_hud"),   cfg.showNearbyHud ? onStr : offStr,    true,  cfg.showNearbyHud,    false, {},           cfg.showNearbyHud },
+            { m_i18n.get("opt.area_spawns"),  cfg.showAreaSpawns ? onStr : offStr,   true,  cfg.showAreaSpawns,   false, {},           cfg.showAreaSpawns },
+            { m_i18n.get("opt.show_dead"),    snap.showDeadAnimals ? onStr : offStr, true,  snap.showDeadAnimals, false, {},           snap.showDeadAnimals },
+            { m_i18n.get("opt.wild_horses"),  snap.wildHorsesOnly ? onStr : offStr,  true,  snap.wildHorsesOnly,  false, {},           snap.wildHorsesOnly },
+            { m_i18n.get("opt.blip_icon"),    m_i18n.get(blipStyleI18nKey(snap.blipStyle)), false, false, false, {}, true },
+            { m_i18n.get("opt.color_mode"),   m_i18n.get(snap.colorMode == AnimalColorMode::Single ? "opt.color_single" : "opt.color_category"), false, false, false, {}, true },
+            { m_i18n.get("opt.single_color"), formatColorName(snap.customColorHex, m_i18n), false, false, true, curSingleRgb, snap.colorMode == AnimalColorMode::Single },
+            { m_i18n.get("opt.reset_wild"),   m_i18n.get("opt.apply_action"),        false, false, false, {}, true }
         };
 
         for (int idx = 0; idx < kOptionsRowCount; ++idx) {
@@ -641,8 +733,26 @@ void TrackerOverlay::renderMenu(
             Pen rPen(toGdiColor(selected ? pal.rowSelectedBorder : pal.rowBorder), selected ? 1.5f : 1.0f);
             g.DrawRectangle(&rPen, pad, curY, rowW, rowH);
 
-            RectF lblRc(pad + 10.0f * s, curY, rowW * 0.58f, rowH);
-            g.DrawString(rows[idx].label.c_str(), -1, &rowFont, lblRc, &sfLeft, &primaryBr);
+            float labelX = pad + 10.0f * s;
+            if (rows[idx].isCheckbox) {
+                float cbSize = 15.0f * s;
+                float cbX = pad + 8.0f * s;
+                float cbY = curY + (rowH - cbSize) * 0.5f;
+                SolidBrush cbBr(toGdiColor(rows[idx].checked ? pal.checkOnBg : pal.checkOffBg));
+                g.FillRectangle(&cbBr, cbX, cbY, cbSize, cbSize);
+                Pen cbPen(toGdiColor(pal.checkBorder), 1.0f);
+                g.DrawRectangle(&cbPen, cbX, cbY, cbSize, cbSize);
+                if (rows[idx].checked) {
+                    Pen tickPen(Color(255, 10, 14, 18), std::max(1.8f, 2.0f * s));
+                    g.DrawLine(&tickPen, cbX + 3.0f * s, cbY + 8.0f * s, cbX + 6.5f * s, cbY + 11.5f * s);
+                    g.DrawLine(&tickPen, cbX + 6.5f * s, cbY + 11.5f * s, cbX + 12.0f * s, cbY + 4.0f * s);
+                }
+                labelX = cbX + cbSize + 10.0f * s;
+            }
+
+            RectF lblRc(labelX, curY, rowW * 0.58f, rowH);
+            g.DrawString(rows[idx].label.c_str(), -1, &rowFont, lblRc, &sfLeft,
+                         (!rows[idx].isCheckbox || rows[idx].checked) ? &primaryBr : &mutedBr);
 
             float valRight = pad + rowW - 10.0f * s;
             if (rows[idx].hasSwatch) {
@@ -650,11 +760,20 @@ void TrackerOverlay::renderMenu(
                 valRight -= 20.0f * s;
             }
             RectF valRc(pad + rowW * 0.52f, curY, valRight - (pad + rowW * 0.52f), rowH);
-            g.DrawString(rows[idx].value.c_str(), -1, &rowFont, valRc, &sfRight, rows[idx].isOn ? &accentBr : &mutedBr);
+            g.DrawString(rows[idx].value.c_str(), -1, &rowFont, valRc, &sfRight, rows[idx].isHighlighted ? &accentBr : &mutedBr);
 
             curY += rowH + rowGap;
         }
+    } else if (isAreaTab && list.empty()) {
+        SolidBrush rBr(toGdiColor(pal.rowBg));
+        g.FillRectangle(&rBr, pad, curY, rowW, rowH);
+        Pen rPen(toGdiColor(pal.rowBorder), 1.0f);
+        g.DrawRectangle(&rPen, pad, curY, rowW, rowH);
+        std::wstring emptyMsg = m_i18n.get("menu.area_empty");
+        RectF eRc(pad + 10.0f * s, curY, rowW - 20.0f * s, rowH);
+        g.DrawString(emptyMsg.c_str(), -1, &subFont, eRc, &sfLeft, &mutedBr);
     } else {
+        std::wstring areaTag = m_i18n.get("menu.area_tag");
         for (int vis = 0; vis < visibleRows; ++vis) {
             int idx = m_scrollOffset + vis;
             if (idx >= totalRows) break;
@@ -676,6 +795,7 @@ void TrackerOverlay::renderMenu(
                 const SpeciesInfo& spInfo = AnimalCatalog::info(sp);
                 bool checked = filter.isEnabled(sp);
                 int nearCnt = snap.nearbyCounts[static_cast<size_t>(sp)];
+                bool spawnsHere = snap.areaSpawnable[static_cast<size_t>(sp)];
 
                 float cbSize = 15.0f * s;
                 float cbX = pad + 8.0f * s;
@@ -694,16 +814,22 @@ void TrackerOverlay::renderMenu(
                 drawColorDot(g, cbX + cbSize + 13.0f * s, curY + rowH * 0.5f, 5.0f * s, toGdiColor(rgb));
 
                 std::wstring spLabel = m_i18n.get(spInfo.i18nKey);
-                if (m_selectedTab == 0) {
+                if (m_selectedTab == 0 || isAreaTab) {
                     spLabel += L"  (" + m_i18n.get(AnimalCatalog::categoryI18nKey(static_cast<int>(spInfo.category) + 1)) + L")";
                 }
-                RectF nameRc(cbX + cbSize + 25.0f * s, curY, rowW - 115.0f * s, rowH);
+                RectF nameRc(cbX + cbSize + 25.0f * s, curY, rowW - 165.0f * s, rowH);
                 g.DrawString(spLabel.c_str(), -1, &rowFont, nameRc, &sfLeft, checked ? &primaryBr : &mutedBr);
 
+                float rightCursor = pad + rowW - 10.0f * s;
                 if (nearCnt > 0) {
                     std::wstring cntTxt = std::to_wstring(nearCnt);
-                    RectF cntRc(pad + rowW - 60.0f * s, curY, 50.0f * s, rowH);
+                    RectF cntRc(rightCursor - 38.0f * s, curY, 38.0f * s, rowH);
                     g.DrawString(cntTxt.c_str(), -1, &rowFont, cntRc, &sfRight, &accentBr);
+                    rightCursor -= 44.0f * s;
+                }
+                if (spawnsHere && !isAreaTab) {
+                    RectF tagRc(rightCursor - 56.0f * s, curY, 56.0f * s, rowH);
+                    g.DrawString(areaTag.c_str(), -1, &tabFont, tagRc, &sfRight, &secondaryBr);
                 }
             }
 
