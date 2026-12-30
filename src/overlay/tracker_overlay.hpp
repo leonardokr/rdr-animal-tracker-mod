@@ -9,6 +9,7 @@
 
 #include "core/config.hpp"
 #include "core/i18n.hpp"
+#include "core/mod_context.hpp"
 #include "core/theme.hpp"
 #include "tracker/animal_tracker.hpp"
 
@@ -30,7 +31,7 @@ public:
     /**
      * Polls the F7 menu hotkey and menu navigation keys and updates the layered window.
      */
-    void tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd);
+    void tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd, const ModSuiteContext& modCtx);
 
 private:
     bool isKeyPressedEdge(int vk);

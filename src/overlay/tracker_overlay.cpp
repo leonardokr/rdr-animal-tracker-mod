@@ -301,7 +301,7 @@ void TrackerOverlay::handleMenuInput(AnimalTracker& tracker, ModConfig& cfg, boo
     }
 }
 
-void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd) {
+void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd, const ModSuiteContext& modCtx) {
     if (!m_hwnd) return;
 
     if (!isGameWindowFocused(gameHwnd)) {
@@ -311,7 +311,14 @@ void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd)
 
     bool dirty = false;
 
-    if (isKeyPressedEdge(cfg.menuKey)) {
+    bool otherModActive = modCtx.isGamblingActive() || modCtx.isHerdingActive();
+    bool sharedF7Blocked = (cfg.menuKey == VK_F7) && otherModActive && !m_menuOpen;
+
+    if (sharedF7Blocked) {
+        if (cfg.menuKey >= 0 && cfg.menuKey < 256) {
+            m_prevKeyState[cfg.menuKey] = ((GetAsyncKeyState(cfg.menuKey) & 0x8000) != 0) ? 1 : 0;
+        }
+    } else if (isKeyPressedEdge(cfg.menuKey)) {
         m_menuOpen = !m_menuOpen;
         if (!m_menuOpen) {
             tracker.persistSettings();
@@ -354,7 +361,7 @@ void TrackerOverlay::tick(AnimalTracker& tracker, ModConfig& cfg, HWND gameHwnd)
         return;
     }
 
-    if (!snap.inWorld || !cfg.showNearbyHud) {
+    if (!snap.inWorld || !cfg.showNearbyHud || modCtx.isGamblingActive()) {
         hideOverlay();
         return;
     }

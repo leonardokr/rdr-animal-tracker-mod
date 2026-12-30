@@ -6,6 +6,7 @@
 
 #include "core/config.hpp"
 #include "core/i18n.hpp"
+#include "core/mod_context.hpp"
 #include "core/rdr_natives.hpp"
 #include "core/theme.hpp"
 #include "overlay/tracker_overlay.hpp"
@@ -97,6 +98,9 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
         return 0;
     }
 
+    ModSuiteContext modCtx;
+    modCtx.init();
+
     HWND gameHwnd = nullptr;
     while (!g_stopFlag.load(std::memory_order_acquire)) {
         if (!natives.isHooked()) {
@@ -114,12 +118,13 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
         }
 
         if (gameHwnd) {
-            overlay.tick(tracker, cfg, gameHwnd);
+            overlay.tick(tracker, cfg, gameHwnd, modCtx);
         }
 
         Sleep(33);
     }
 
+    modCtx.shutdown();
     tracker.requestClearAllBlips();
     Sleep(250);
     natives.uninstallTickHook();
