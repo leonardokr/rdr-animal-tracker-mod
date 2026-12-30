@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/leonardokr/rdr-animal-tracker-mod/compare/v1.0.0...v1.1.0) (2026-12-30)
+
+
+### Features
+
+* **hotkeys:** yield shared F7 and hide HUD during active gambling or herding ([82dd9ee](https://github.com/leonardokr/rdr-animal-tracker-mod/commit/82dd9ee7dd1358e526550d35e328993c20b612d3))
+
 ## 1.0.0 (2026-12-27)
 
 
